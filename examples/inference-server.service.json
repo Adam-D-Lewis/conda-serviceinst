@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "package_name": "local-inference-server",
+  "services": [
+    {
+      "name": "inference-api",
+      "description": "Local ML inference HTTP server",
+      "command": ["{{ PREFIX }}/bin/python", "-m", "uvicorn", "inference_server:app", "--host", "127.0.0.1", "--port", "8080"],
+      "working_directory": "{{ PREFIX }}/lib/python3.11/site-packages/inference_server",
+      "activate_environment": true,
+      "scope": "user",
+      "restart_policy": "always",
+      "restart_delay_seconds": 3,
+      "start_on_install": true,
+      "enable_on_install": true,
+      "environment": {
+        "MODEL_PATH": "{{ PREFIX }}/share/models/default.gguf",
+        "CUDA_VISIBLE_DEVICES": "0"
+      },
+      "log_to_file": true,
+      "linux": {
+        "type": "exec",
+        "after": ["network-online.target"],
+        "wanted_by": "default.target",
+        "extra_service_config": {
+          "Nice": "10",
+          "MemoryMax": "4G"
+        }
+      },
+      "osx": {
+        "keep_alive": true,
+        "run_at_load": true,
+        "throttle_interval": 5
+      },
+      "win": {
+        "type": "scheduled_task",
+        "trigger": "at_logon",
+        "run_level": "limited"
+      }
+    }
+  ]
+}

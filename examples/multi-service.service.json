@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "package_name": "my-platform",
+  "services": [
+    {
+      "name": "my-platform-api",
+      "description": "REST API server",
+      "command": ["{{ PREFIX }}/bin/gunicorn", "myplatform.api:app", "-b", "127.0.0.1:5000"],
+      "activate_environment": true,
+      "scope": "user",
+      "restart_policy": "always",
+      "restart_delay_seconds": 2,
+      "start_on_install": true,
+      "enable_on_install": true,
+      "environment": {
+        "DATABASE_URL": "sqlite:///{{ PREFIX }}/var/lib/myplatform/db.sqlite3"
+      }
+    },
+    {
+      "name": "my-platform-worker",
+      "description": "Background task worker",
+      "command": ["{{ PREFIX }}/bin/celery", "-A", "myplatform.tasks", "worker", "--loglevel=info"],
+      "activate_environment": true,
+      "scope": "user",
+      "restart_policy": "on-failure",
+      "restart_delay_seconds": 5,
+      "start_on_install": true,
+      "enable_on_install": true,
+      "environment": {
+        "CELERY_BROKER_URL": "redis://localhost:6379/0"
+      }
+    }
+  ]
+}

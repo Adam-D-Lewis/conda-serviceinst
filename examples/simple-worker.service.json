@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "package_name": "my-worker-package",
+  "services": [
+    {
+      "name": "my-worker",
+      "description": "Example background worker that processes tasks from a queue",
+      "command": ["{{ PREFIX }}/bin/python", "-m", "my_worker", "--config", "{{ PREFIX }}/etc/worker.yaml"],
+      "working_directory": "{{ PREFIX }}",
+      "activate_environment": true,
+      "scope": "user",
+      "restart_policy": "on-failure",
+      "restart_delay_seconds": 10,
+      "start_on_install": false,
+      "enable_on_install": true,
+      "environment": {
+        "WORKER_LOG_LEVEL": "info",
+        "WORKER_DATA_DIR": "{{ PREFIX }}/var/lib/my-worker"
+      },
+      "log_to_file": true,
+      "linux": {
+        "type": "exec",
+        "after": ["network-online.target"],
+        "wanted_by": "default.target"
+      },
+      "osx": {
+        "keep_alive": true,
+        "run_at_load": false,
+        "throttle_interval": 30
+      },
+      "win": {
+        "type": "scheduled_task",
+        "trigger": "at_logon",
+        "run_level": "limited"
+      }
+    }
+  ]
+}

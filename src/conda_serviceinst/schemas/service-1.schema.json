@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.conda.org/serviceinst-1.schema.json",
+  "title": "conda-serviceinst service definition",
+  "description": "Declarative cross-platform service definition for conda packages. Supports systemd (Linux), launchd (macOS), and Windows scheduled tasks.",
+  "type": "object",
+  "required": ["schema_version", "services"],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "const": 1,
+      "description": "Schema version, must be 1"
+    },
+    "package_name": {
+      "type": "string",
+      "description": "Name of the conda package that owns these services"
+    },
+    "services": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/service"
+      }
+    }
+  },
+  "$defs": {
+    "service": {
+      "type": "object",
+      "required": ["name", "command"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-zA-Z][a-zA-Z0-9._-]*$",
+          "description": "Service name (used for unit file name, plist label, etc.)"
+        },
+        "description": {
+          "type": "string",
+          "description": "Human-readable service description"
+        },
+        "command": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1,
+          "description": "Command to run. Supports {{ PREFIX }} and {{ ENV_NAME }} placeholders."
+        },
+        "working_directory": {
+          "type": "string",
+          "description": "Working directory for the service. Supports {{ PREFIX }} placeholder."
+        },
+        "activate_environment": {
+          "type": "boolean",
+          "default": true,
+          "description": "Whether to activate the conda environment before running the command"
+        },
+        "scope": {
+          "type": "string",
+          "enum": ["user", "system"],
+          "default": "user",
+          "description": "Whether to install as user-level or system-level service"
+        },
+        "restart_policy": {
+          "type": "string",
+          "enum": ["no", "always", "on-failure", "on-abnormal"],
+          "default": "on-failure",
+          "description": "When to restart the service"
+        },
+        "restart_delay_seconds": {
+          "type": "integer",
+          "default": 5,
+          "description": "Seconds to wait before restarting"
+        },
+        "start_on_install": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether to start the service immediately after installation"
+        },
+        "enable_on_install": {
+          "type": "boolean",
+          "default": true,
+          "description": "Whether to enable the service (auto-start on boot/login) after installation"
+        },
+        "environment": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "description": "Additional environment variables to set"
+        },
+        "log_to_file": {
+          "type": "boolean",
+          "default": false,
+          "description": "Whether to redirect stdout/stderr to log files"
+        },
+        "linux": {
+          "$ref": "#/$defs/linux_options"
+        },
+        "osx": {
+          "$ref": "#/$defs/osx_options"
+        },
+        "win": {
+          "$ref": "#/$defs/win_options"
+        }
+      }
+    },
+    "linux_options": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["simple", "exec", "forking", "oneshot", "notify"],
+          "default": "exec",
+          "description": "systemd service Type"
+        },
+        "after": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": ["network-online.target"],
+          "description": "systemd After= dependencies"
+        },
+        "wanted_by": {
+          "type": "string",
+          "default": "default.target",
+          "description": "systemd WantedBy= target"
+        },
+        "extra_unit_config": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "description": "Additional [Unit] section keys"
+        },
+        "extra_service_config": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "description": "Additional [Service] section keys"
+        }
+      }
+    },
+    "osx_options": {
+      "type": "object",
+      "properties": {
+        "keep_alive": {
+          "type": "boolean",
+          "default": true,
+          "description": "launchd KeepAlive"
+        },
+        "run_at_load": {
+          "type": "boolean",
+          "default": true,
+          "description": "launchd RunAtLoad"
+        },
+        "throttle_interval": {
+          "type": "integer",
+          "default": 10,
+          "description": "Minimum seconds between launches"
+        },
+        "extra_plist_keys": {
+          "type": "object",
+          "description": "Additional plist keys to include"
+        }
+      }
+    },
+    "win_options": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["scheduled_task", "service"],
+          "default": "scheduled_task",
+          "description": "Windows service type. scheduled_task doesn't need admin."
+        },
+        "trigger": {
+          "type": "string",
+          "enum": ["at_logon", "at_startup", "on_demand"],
+          "default": "at_logon",
+          "description": "When to trigger the scheduled task"
+        },
+        "run_level": {
+          "type": "string",
+          "enum": ["limited", "highest"],
+          "default": "limited",
+          "description": "Task scheduler run level"
+        }
+      }
+    }
+  }
+}
