@@ -1,0 +1,35 @@
+# Example pixi.toml showing how to use serviceinst with pixi.
+#
+# When you run `pixi run postinstall`, serviceinst reads the service
+# definitions from your prefix and creates the appropriate platform-native
+# service (systemd unit, launchd plist, or Windows scheduled task).
+#
+# To uninstall services: `pixi run service-uninstall`
+# To check status:       `pixi run service-status`
+# To regenerate (dry-run): `pixi run service-generate`
+
+[project]
+name = "my-inference-server"
+channels = ["conda-forge"]
+platforms = ["linux-64", "osx-arm64", "osx-64", "win-64"]
+
+[dependencies]
+python = ">=3.11"
+uvicorn = "*"
+
+# serviceinst is the Rust CLI binary — install it as a dependency
+# (once published to conda-forge, uncomment this)
+# serviceinst = "*"
+
+[tasks]
+# Install services defined in $PIXI_PROJECT_ROOT/services/*.json
+postinstall = "serviceinst install --prefix $CONDA_PREFIX"
+
+# Uninstall all services
+service-uninstall = "serviceinst uninstall --prefix $CONDA_PREFIX"
+
+# Dry-run: show what would be generated
+service-generate = "serviceinst generate --config services/inference-api.service.json --prefix $CONDA_PREFIX"
+
+# Validate service definitions
+service-validate = "serviceinst validate services/inference-api.service.json"

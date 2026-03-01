@@ -1,0 +1,34 @@
+# Example conda-build recipe showing how a package ships a service definition.
+#
+# The key part: during install, the service JSON is placed in $PREFIX/services/
+# and conda-serviceinst (the thin Python wrapper) automatically picks it up
+# via conda's post-command plugin hooks.
+#
+# For pixi users: the same service JSON works — they just run
+# `serviceinst install --prefix $CONDA_PREFIX` as a pixi task.
+
+package:
+  name: my-inference-server
+  version: "0.1.0"
+
+build:
+  number: 0
+  script: |
+    # Install the Python package
+    pip install . --no-deps --no-build-isolation
+
+    # Place the service definition where serviceinst can find it
+    mkdir -p $PREFIX/services
+    cp services/inference-api.service.json $PREFIX/services/
+
+requirements:
+  host:
+    - python >=3.11
+    - pip
+  run:
+    - python >=3.11
+    - uvicorn
+    - conda-serviceinst  # thin conda plugin that auto-triggers serviceinst
+
+about:
+  summary: Example package that registers a local inference server as a system service

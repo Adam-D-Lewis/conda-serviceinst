@@ -5,28 +5,16 @@ build-backend = "hatchling.build"
 [project]
 name = "conda-serviceinst"
 version = "0.1.0"
-description = "Conda plugin for declarative cross-platform service installation (systemd, launchd, Windows services)"
+description = "Thin conda plugin that auto-triggers serviceinst on package install/remove"
 readme = "README.md"
 requires-python = ">=3.9"
 license = "BSD-3-Clause"
 authors = [{ name = "Adam Lewis" }]
-dependencies = [
-    "jsonschema >=4.0",
-    "platformdirs",
-]
-
-[project.optional-dependencies]
-dev = [
-    "pytest",
-    "pytest-cov",
-    "pyyaml",
-]
+# No heavy dependencies — this just shells out to the serviceinst binary
+dependencies = []
 
 [project.entry-points."conda"]
 conda-serviceinst = "conda_serviceinst.plugin"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/conda_serviceinst"]
-
-[tool.pytest.ini_options]
-testpaths = ["tests"]

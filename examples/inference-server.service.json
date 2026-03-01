@@ -19,7 +19,7 @@
       },
       "log_to_file": true,
       "linux": {
-        "type": "exec",
+        "service_type": "exec",
         "after": ["network-online.target"],
         "wanted_by": "default.target",
         "extra_service_config": {
@@ -33,7 +33,7 @@
         "throttle_interval": 5
       },
       "win": {
-        "type": "scheduled_task",
+        "task_type": "scheduled_task",
         "trigger": "at_logon",
         "run_level": "limited"
       }

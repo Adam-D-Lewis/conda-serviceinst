@@ -1,9 +1,10 @@
-# conda-serviceinst
+# serviceinst
 
-Declarative cross-platform service installation for conda packages.
+Cross-platform service installer for conda and pixi packages.
 
-A conda plugin that lets packages declare background services (daemons) via JSON,
-automatically creating the appropriate platform-native service configuration:
+A standalone Rust binary (+ thin conda plugin) that lets packages declare
+background services via JSON, automatically creating platform-native service
+configurations:
 
 | Platform | Backend | User-level | System-level |
 |----------|---------|------------|--------------|
@@ -11,11 +12,70 @@ automatically creating the appropriate platform-native service configuration:
 | macOS | launchd plists | `~/Library/LaunchAgents/` | `/Library/LaunchDaemons/` |
 | Windows | Scheduled Tasks | Task Scheduler (limited) | Task Scheduler (highest) |
 
+## Architecture
+
+```
+┌─────────────────────────────────────────────────┐
+│  serviceinst (Rust crate + CLI binary)          │
+│  Cross-platform service file generation &       │
+│  lifecycle management                           │
+│                                                 │
+│  ┌─────────┐  ┌─────────┐  ┌────────────────┐  │
+│  │ systemd  │  │ launchd │  │ Windows Tasks  │  │
+│  │ backend  │  │ backend │  │ backend        │  │
+│  └─────────┘  └─────────┘  └────────────────┘  │
+└────────────────────┬────────────────────────────┘
+                     │
+          ┌──────────┼──────────┐
+          │          │          │
+    ┌─────┴────┐  ┌──┴───┐  ┌──┴──────────┐
+    │ pixi     │  │ conda│  │ direct CLI  │
+    │ tasks    │  │plugin│  │ invocation  │
+    └──────────┘  └──────┘  └─────────────┘
+```
+
+- **`serviceinst`** — standalone Rust binary. No Python dependency. Works with pixi, conda, or standalone.
+- **`conda-serviceinst`** — thin Python package that registers conda plugin hooks. Shells out to the `serviceinst` binary.
+
 ## Quick Start
 
-### 1. Add a service definition to your conda package
+### With pixi (recommended)
 
-Place a JSON file in `$PREFIX/services/` during package build:
+Add to your `pixi.toml`:
+
+```toml
+[tasks]
+postinstall = "serviceinst install --prefix $CONDA_PREFIX"
+service-uninstall = "serviceinst uninstall --prefix $CONDA_PREFIX"
+service-status = "serviceinst generate --config services/my-service.json --prefix $CONDA_PREFIX"
+```
+
+### With conda
+
+```bash
+conda install serviceinst conda-serviceinst
+# Now any package that ships services/*.json will auto-install services
+```
+
+### Standalone
+
+```bash
+# Validate
+serviceinst validate examples/simple-worker.service.json
+
+# Dry-run: see what would be generated
+serviceinst generate --config examples/inference-server.service.json --prefix /opt/conda/envs/ml
+
+# Install
+serviceinst install --prefix $CONDA_PREFIX
+
+# Uninstall
+serviceinst uninstall --prefix $CONDA_PREFIX
+```
+
+## Service Definition Format
+
+Place a JSON file in `$PREFIX/services/` (or anywhere, and pass `--config`):
 
 ```json
 {
@@ -29,66 +89,65 @@ Place a JSON file in `$PREFIX/services/` during package build:
       "activate_environment": true,
       "scope": "user",
       "restart_policy": "on-failure",
+      "restart_delay_seconds": 3,
       "enable_on_install": true,
-      "start_on_install": true
+      "start_on_install": true,
+      "environment": {
+        "MODEL_PATH": "{{ PREFIX }}/share/models/default.gguf"
+      },
+      "linux": {
+        "service_type": "exec",
+        "after": ["network-online.target"],
+        "extra_service_config": { "MemoryMax": "4G" }
+      },
+      "osx": {
+        "keep_alive": true,
+        "run_at_load": true
+      },
+      "win": {
+        "task_type": "scheduled_task",
+        "trigger": "at_logon"
+      }
     }
   ]
 }
 ```
 
-### 2. Install the package
+### Key Fields
 
-```bash
-conda install my-inference-server
-# conda-serviceinst automatically detects the service definition
-# and creates a systemd user unit / launchd agent / Windows scheduled task
-```
-
-### 3. Manual management
-
-```bash
-# Validate a service definition
-python -m conda_serviceinst validate examples/simple-worker.service.json
-
-# Generate service files (dry-run)
-python -m conda_serviceinst generate --config examples/simple-worker.service.json
-
-# Install/uninstall manually
-python -m conda_serviceinst install --prefix $CONDA_PREFIX
-python -m conda_serviceinst uninstall --prefix $CONDA_PREFIX
-
-# Check status
-python -m conda_serviceinst status --prefix $CONDA_PREFIX
-```
+| Field | Default | Description |
+|-------|---------|-------------|
+| `name` | required | Service identifier |
+| `command` | required | argv-style command. `{{ PREFIX }}` and `{{ ENV_NAME }}` are resolved. |
+| `activate_environment` | `true` | Wrap in `conda activate` / `pixi shell-hook` |
+| `scope` | `"user"` | `"user"` or `"system"` level service |
+| `restart_policy` | `"on_failure"` | `"no"`, `"always"`, `"on_failure"`, `"on_abnormal"` |
+| `enable_on_install` | `true` | Auto-start on boot/login |
+| `start_on_install` | `false` | Start immediately after install |
+| `environment` | `{}` | Extra env vars |
+| `linux` / `osx` / `win` | | Platform-specific overrides |
 
 ## How It Works
 
-This follows the same architectural pattern as [menuinst](https://github.com/conda/menuinst):
+Same pattern as [menuinst](https://github.com/conda/menuinst) / [rattler_menuinst](https://docs.rs/rattler_menuinst):
 
-1. **Package ships declarative JSON** in `$PREFIX/services/*.json`
-2. **Conda plugin detects** the files at install/remove time
-3. **Platform backend generates** native service artifacts
-4. **On uninstall**, services are stopped and artifacts cleaned up
+1. Package ships declarative JSON in `$PREFIX/services/*.json`
+2. `serviceinst install` (triggered by pixi task, conda plugin, or manually) reads them
+3. Platform backend generates native service artifacts (systemd unit / launchd plist / schtasks XML)
+4. On uninstall, services are stopped and artifacts cleaned up
 
-The key difference from menuinst is that services have richer lifecycle management
-(start/stop/enable/disable/restart) and require conda environment activation wrapping
-so the service process runs with the correct PATH and dependencies.
-
-## Schema
-
-See `src/conda_serviceinst/schemas/service-1.schema.json` for the full JSON schema.
-
-Key fields:
-- `name` — service identifier
-- `command` — argv-style command, supports `{{ PREFIX }}` and `{{ ENV_NAME }}` placeholders
-- `activate_environment` — wrap command in `conda activate` (default: true)
-- `scope` — `"user"` or `"system"` level service
-- `restart_policy` — `"no"`, `"always"`, `"on-failure"`, `"on-abnormal"`
-- `linux` / `osx` / `win` — platform-specific overrides
+The activation wrapper is smart — it tries `conda shell.bash hook` first, then falls back to `pixi shell-hook`, so the same service definition works regardless of package manager.
 
 ## Development
 
 ```bash
-pip install -e ".[dev]"
-pytest
+# Build the Rust binary
+cargo build
+
+# Run tests (22 tests across model, systemd, launchd, and Windows backends)
+cargo test
+
+# Try it
+cargo run --bin serviceinst -- validate examples/simple-worker.service.json
+cargo run --bin serviceinst -- generate --config examples/inference-server.service.json
 ```
